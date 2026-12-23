@@ -3,7 +3,7 @@
 Custom heat-pressed tees and hoodies. You bring the idea, I press it.
 Durham, NC · ships nationwide.
 
-**Live:** [https://knightkar.github.io/xprst/](https://knightkar.github.io/XPRST/)
+**Live:** [https://xprstshop.github.io/xprst/](https://xprstshop.github.io/XPRST/)
 
 ---
 
