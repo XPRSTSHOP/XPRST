@@ -213,7 +213,7 @@ Nothing on the site is a template. Yours would be new.
 
 | Channel | Handle |
 |---------|--------|
-| 📸 Instagram | [@xprstshop](https://instagram.com/xprst_shop) |
+| 📸 Instagram | [@xprst_shop](https://instagram.com/xprst_shop) |
 | 👤 Facebook | [facebook.com/xprste](https://www.facebook.com/xprste) |
 | ✉️ Email | [xprstshop@gmail.com](mailto:xprstshop@gmail.com) |
 | 🌐 Live site & gallery | [xprstshop.github.io/XPRST](https://xprstshop.github.io/XPRST/) |
