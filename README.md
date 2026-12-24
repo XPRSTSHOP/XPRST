@@ -42,7 +42,13 @@
 
 ---
 
-**Shop tool:** [[xprstshop.github.io/XPRST/trace.html](https://xprstshop.github.io/XPRST/trace.html)]
+## Trace Tool
+
+Open the link -> Drop your image. Get back a cleaned, low-node SVG with separated color layers — ready to send to XPRST here via email -> xprstshop@gmail.com or via google forms : 
+
+- Runs entirely in your browser. Nothing is uploaded anywhere. Your design stays on your machine.
+
+**Trace tool:** [xprstshop.github.io/XPRST/trace.html](https://xprstshop.github.io/XPRST/trace.html)
 
 ---
 
