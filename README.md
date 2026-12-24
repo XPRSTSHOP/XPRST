@@ -42,7 +42,7 @@
 
 ---
 
-**Shop tool:** [xprstshop.github.io/XPRST/trace.html](…)
+**Shop tool:** [xprstshop.github.io/XPRST/trace.html]
 
 ---
 
