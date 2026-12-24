@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XPRST Trace — Raster to Cut-Ready SVG</title>
+<meta name="description" content="Turn customer photos and logos into clean, low-node SVG cut files for vinyl. Free, in-browser, no upload to a server.">
+<link rel="icon" href="assets/brand/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="trace.css">
+</head>
+<body>
+
+<div class="grain"></div>
+
+<header class="nav">
+  <div class="nav-in">
+    <a href="./" class="brand"><span class="brand-text">XP<span class="x">R</span>ST</span><span class="brand-sub">/ trace</span></a>
+    <div class="nav-links">
+      <a href="./">Site</a>
+      <a href="./#work">Work</a>
+      <a href="./order.html">Order</a>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<section class="head">
+  <p class="kicker">Shop tool · internal</p>
+  <h1>Photo in.<br><span class="hl">Cut file out.</span></h1>
+  <p class="lede">Drop a customer's image. Get back a cleaned, low-node SVG with separated color layers — ready to import into Illustrator or Affinity and send straight to the cutter.</p>
+  <p class="fine">Runs entirely in your browser. Nothing is uploaded anywhere. Your customer's design stays on your machine.</p>
+</section>
+
+<!-- ═══════ DROP ZONE ═══════ -->
+<section class="panel" id="dropPanel">
+  <div class="drop" id="drop">
+    <input type="file" id="file" accept="image/*" hidden>
+    <div class="drop-inner">
+      <p class="drop-big">Drop an image here</p>
+      <p class="drop-small">or click to browse · JPEG, PNG, WEBP · phone photos welcome</p>
+    </div>
+  </div>
+  <div class="samples">
+    <span>No file handy?</span>
+    <button class="chip" data-sample="text">Try a text sample</button>
+    <button class="chip" data-sample="logo">Try a logo sample</button>
+  </div>
+</section>
+
+<!-- ═══════ WORKBENCH ═══════ -->
+<section class="bench" id="bench" hidden>
+
+  <div class="cols">
+
+    <!-- CONTROLS -->
+    <aside class="controls">
+
+      <div class="ctrl-group">
+        <h4>Source</h4>
+        <div class="stat-row"><span>File</span><b id="sName">—</b></div>
+        <div class="stat-row"><span>Pixels</span><b id="sDims">—</b></div>
+        <button class="btn btn-ghost btn-sm" id="reset">Load another image</button>
+      </div>
+
+      <div class="ctrl-group">
+        <h4>Mode</h4>
+        <div class="seg" id="modeSeg">
+          <button class="on" data-v="mono">Mono</button>
+          <button data-v="color">Color layers</button>
+          <button data-v="auto">Auto</button>
+        </div>
+        <p class="hint">Mono = one cut color. Color = one layer per color, for multi-color vinyl.</p>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="threshold">Threshold <b id="thresholdV">auto</b></label>
+        <input type="range" id="threshold" min="0" max="255" value="128">
+        <button class="link" id="autoThresh">Detect automatically</button>
+        <p class="hint">Too low = thin lines vanish. Too high = speckle appears. Auto uses Otsu's method.</p>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="detail">Detail <b id="detailV">1200px</b></label>
+        <input type="range" id="detail" min="400" max="2400" step="100" value="1200">
+        <p class="hint">Tracing resolution. Higher = more nodes. Paths scale infinitely, so 1200px is usually plenty for a 12&quot; cut.</p>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="smooth">Smooth <b id="smoothV">1.5</b></label>
+        <input type="range" id="smooth" min="0" max="6" step="0.1" value="1.5">
+        <p class="hint">Node reduction. <b>Raise this first when the file has too many nodes.</b> Higher = cleaner curves, fewer cut points.</p>
+      </div>
+
+      <div class="ctrl-group">
+        <label for="minarea">Kill specks under <b id="minareaV">40</b> px²</label>
+        <input type="range" id="minarea" min="0" max="500" step="10" value="40">
+        <p class="hint">Removes dust, JPEG artifacts, and pinholes. Zero disables it.</p>
+      </div>
+
+      <div class="ctrl-group" id="colorGroup" hidden>
+        <label for="colors">Colors to separate <b id="colorsV">4</b></label>
+        <input type="range" id="colors" min="2" max="8" value="4">
+        <p class="hint">Each becomes a named cut layer. Fewer = cleaner. Photo images need more.</p>
+      </div>
+
+      <div class="ctrl-group">
+        <h4>Cut size</h4>
+        <div class="row2">
+          <label>Width (in)<input type="number" id="cutW" value="10" min="1" max="48" step="0.5"></label>
+          <label>Height (in)<input type="number" id="cutH" value="10" min="1" max="48" step="0.5"></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="lockRatio" checked> Lock aspect ratio</label>
+        <label class="chk"><input type="checkbox" id="invertOutput"> Invert (cut the background instead)</label>
+      </div>
+
+      <button class="btn btn-accent btn-block" id="trace">Trace it</button>
+      <p class="status" id="status"></p>
+    </aside>
+
+    <!-- CANVAS -->
+    <div class="stage">
+      <div class="pane">
+        <div class="pane-head">
+          <h3>Original</h3>
+          <span class="tag" id="origTag">—</span>
+        </div>
+        <div class="canvas-wrap"><img id="origImg" alt="Original image"></div>
+      </div>
+
+      <div class="pane">
+        <div class="pane-head">
+          <h3>Traced</h3>
+          <div class="pane-actions">
+            <button class="chip" id="dlSvg">Download SVG</button>
+            <button class="chip" id="dlPng">Download PNG</button>
+          </div>
+        </div>
+        <div class="canvas-wrap checker" id="outWrap">
+          <div class="empty">Trace something and it shows up here</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- REPORT -->
+  <div class="report" id="report" hidden>
+    <h3>Cut report</h3>
+    <div class="rep-grid" id="repGrid"></div>
+    <div class="warnings" id="warnings"></div>
+    <div class="layers" id="layerList"></div>
+  </div>
+
+</section>
+
+<section class="notes">
+  <h2>What this is good at</h2>
+  <div class="note-grid">
+    <div class="note">
+      <h4>✅ Logos &amp; wordmarks</h4>
+      <p>The bread and butter. High contrast, clean edges. Gets you a cut file in under a minute.</p>
+    </div>
+    <div class="note">
+      <h4>✅ Text &amp; typography</h4>
+      <p>Any screenshot of a font, a phrase, a poster. Trace, smooth, cut.</p>
+    </div>
+    <div class="note">
+      <h4>✅ Line art &amp; illustrations</h4>
+      <p>Flat-color drawings, stickers, icons. Color mode separates layers automatically.</p>
+    </div>
+    <div class="note note-warn">
+      <h4>⚠️ Photorealistic photos</h4>
+      <p>This is a <b>path tracer, not a photo engine.</b> Portraits and gradients turn to mush. Use mail-order DTF for those, or vectorize by hand.</p>
+    </div>
+  </div>
+  <p class="notes-foot">Handy workflow: trace here → open the SVG in Illustrator or Affinity → nudge anchor points → save as your cutter's native format.</p>
+</section>
+
+</main>
+
+<footer>
+  <p><span class="brand-text">XP<span class="x">R</span>ST</span> · <a href="./">back to site</a> · <a href="./order.html">start an order</a></p>
+</footer>
+
+<script src="tracer.js"></script>
+<script>
+/* ══════════════════════════════════════════════════
+   UI WIRING
+   ══════════════════════════════════════════════════ */
+(function(){
+  const $ = s => document.querySelector(s);
+  let imgEl = null, lastSvg = '', lastPng = '';
+
+  /* ---- controls ---- */
+  const C = {
+    file:$('#file'), drop:$('#drop'), bench:$('#bench'),
+    threshold:$('#threshold'), detail:$('#detail'), smooth:$('#smooth'),
+    minarea:$('#minarea'), colors:$('#colors'), cutW:$('#cutW'), cutH:$('#cutH'),
+    lockRatio:$('#lockRatio'), invertOutput:$('#invertOutput'),
+    modeSeg:$('#modeSeg'), status:$('#status')
+  };
+  let mode = 'mono';
+
+  function bindRange(el, out, fmt){
+    el.addEventListener('input',()=>{ out.textContent = fmt ? fmt(el.value) : el.value; });
+  }
+  bindRange(C.threshold, $('#thresholdV'));
+  bindRange(C.detail,    $('#detailV'), v=>v+'px');
+  bindRange(C.smooth,    $('#smoothV'));
+  bindRange(C.minarea,   $('#minareaV'), v=>v+' px²');
+  bindRange(C.colors,    $('#colorsV'));
+
+  C.modeSeg.addEventListener('click', e=>{
+    const b = e.target.closest('button'); if(!b) return;
+    [...C.modeSeg.children].forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    mode = b.dataset.v;
+    $('#colorGroup').hidden = (mode === 'mono');
+  });
+
+  /* ---- aspect lock ---- */
+  let naturalRatio = 1;
+  C.cutW.addEventListener('input',()=>{
+    if(C.lockRatio.checked) C.cutH.value = (C.cutW.value / naturalRatio).toFixed(1);
+  });
+
+  /* ---- file loading ---- */
+  C.drop.addEventListener('click', ()=>C.file.click());
+  ['dragenter','dragover'].forEach(ev=>C.drop.addEventListener(ev,e=>{
+    e.preventDefault(); C.drop.classList.add('over');
+  }));
+  ['dragleave','drop'].forEach(ev=>C.drop.addEventListener(ev,e=>{
+    e.preventDefault(); C.drop.classList.remove('over');
+  }));
+  C.drop.addEventListener('drop', e=>{
+    const f = e.dataTransfer.files[0];
+    if(f) load(f);
+  });
+  C.file.addEventListener('change', e=>{ if(e.target.files[0]) load(e.target.files[0]); });
+  $('#reset').addEventListener('click', ()=>{
+    C.file.value=''; imgEl=null; C.bench.hidden=true;
+    $('#dropPanel').hidden=false; $('#report').hidden=true;
+  });
+
+  function load(file){
+    if(!file.type.startsWith('image/')) return say('Not an image file.','bad');
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = ()=>{
+      imgEl = img;
+      naturalRatio = img.naturalWidth / img.naturalHeight;
+      $('#origImg').src = url;
+      $('#sName').textContent = file.name.length>26 ? file.name.slice(0,23)+'…' : file.name;
+      $('#sDims').textContent = img.naturalWidth+' × '+img.naturalHeight;
+      $('#origTag').textContent = fmtBytes(file.size);
+      $('#cutH').value = C.cutW.value / naturalRatio;
+      $('#dropPanel').hidden = true;
+      C.bench.hidden = false;
+      $('#outWrap').innerHTML = '<div class="empty">Trace something and it shows up here</div>';
+      $('#report').hidden = true;
+      lastSvg = lastPng = '';
+      say('Loaded. Hit Trace it.');
+    };
+    img.onerror = ()=>say('Could not read that image.','bad');
+    img.src = url;
+  }
+
+  /* ---- sample generators (canvas → dataURL) ---- */
+  document.querySelectorAll('[data-sample]').forEach(b=>{
+    b.addEventListener('click',()=>{
+      const c = document.createElement('canvas');
+      c.width = 1400; c.height = 900;
+      const x = c.getContext('2d');
+      x.fillStyle = '#ffffff'; x.fillRect(0,0,c.width,c.height);
+      if(b.dataset.sample === 'text'){
+        x.fillStyle = '#111111';
+        x.textAlign='center'; x.textBaseline='middle';
+        x.font = '800 190px Inter, sans-serif';
+        x.fillText('WEAR IT', c.width/2, c.height/2 - 90);
+        x.font = '800 120px Inter, sans-serif';
+        x.fillText('LOUD', c.width/2, c.height/2 + 90);
+      } else {
+        x.strokeStyle='#111111'; x.lineWidth=26; x.lineJoin='round';
+        x.beginPath();
+        const cx=c.width/2, cy=c.height/2, r=230;
+        for(let i=0;i<6;i++){
+          const a = -Math.PI/2 + i*Math.PI/3;
+          const px = cx + Math.cos(a)*r, py = cy + Math.sin(a)*r;
+          i ? x.lineTo(px,py) : x.moveTo(px,py);
+        }
+        x.closePath(); x.stroke();
+        x.fillStyle='#111111';
+        x.beginPath(); x.arc(cx,cy,64,0,Math.PI*2); x.fill();
+      }
+      c.toBlob(bl=>load(new File([bl],'sample-'+b.dataset.sample+'.png',{type:'image/png'})),'image/png');
+    });
+  });
+
+  /* ---- trace ---- */
+  $('#trace').addEventListener('click', run);
+
+  function run(){
+    if(!imgEl) return say('Load an image first.','bad');
+    $('#trace').disabled = true;
+    say('Tracing…');
+    // let the browser paint before blocking
+    setTimeout(()=>{
+      try{
+        const t0 = performance.now();
+        const res = TRACE.trace(imgEl, {
+          mode,
+          threshold: parseInt(C.threshold.value,10),
+          autoThreshold: C.threshold.value === '128',
+          detail: parseInt(C.detail.value,10),
+          smooth: parseFloat(C.smooth.value),
+          minArea: parseInt(C.minarea.value,10),
+          colors: parseInt(C.colors.value,10),
+          invert: C.invertOutput.checked
+        });
+        const ms = Math.round(performance.now()-t0);
+        lastSvg = TRACE.toSVG(res, {
+          widthIn: parseFloat(C.cutW.value)||10,
+          heightIn: parseFloat(C.cutH.value)||10
+        });
+        render(res, lastSvg, ms);
+      }catch(err){
+        console.error(err);
+        say('Trace failed: '+(err.message||err),'bad');
+      }finally{
+        $('#trace').disabled = false;
+      }
+    }, 30);
+  }
+
+  function render(res, svg, ms){
+    $('#outWrap').innerHTML = svg.replace(/<svg /,'<svg style="width:100%;height:auto;display:block" ');
+    $('#repGrid').innerHTML = [
+      ['Time', ms+' ms'],
+      ['Layers', res.layers.length],
+      ['Contours', res.stats.contours],
+      ['Nodes', res.stats.nodes.toLocaleString()],
+      ['Nodes / contour', res.stats.contours ? Math.round(res.stats.nodes/res.stats.contours) : 0],
+      ['Cut size', (parseFloat(C.cutW.value)||10)+'" × '+(parseFloat(C.cutH.value)||10)+'"']
+    ].map(([k,v])=>`<div class="stat-row"><span>${k}</span><b>${v}</b></div>`).join('');
+
+    const w = [];
+    if(res.stats.nodes > 4000) w.push({t:'high', m:`${res.stats.nodes.toLocaleString()} nodes is a lot for a cutter and for weeding. <b>Raise Smooth</b> or lower Detail.`});
+    if(res.stats.nodes > 12000) w.push({t:'bad', m:'Over 12k nodes. Most cutters will crawl. Raise Smooth to 3–4 and re-trace.'});
+    if(res.stats.contours === 0) w.push({t:'bad', m:'Nothing traced. Adjust Threshold, or switch to Color mode.'});
+    if(res.stats.dropped > 0) w.push({t:'ok', m:`Removed ${res.stats.dropped} speck contour${res.stats.dropped>1?'s':''} below ${res.stats.minArea} px².`});
+    if(res.paletteUsed > 1 && res.stats.nodes/res.stats.contours < 4) w.push({t:'ok', m:'Low node density — clean paths, good to cut.'});
+    if(imgEl && (imgEl.naturalWidth/imgEl.naturalHeight) && res.isPhotoish) w.push({t:'bad', m:'This looks like a photograph. Path tracing is the wrong tool — use a mail-order DTF transfer, or vectorize by hand in Illustrator.'});
+
+    $('#warnings').innerHTML = w.map(x=>`<p class="warn ${x.t}">${x.m}</p>`).join('');
+
+    $('#layerList').innerHTML = res.layers.map((L,i)=>`
+      <div class="layer-row">
+        <span class="swatch" style="background:${L.css}"></span>
+        <b>${L.name}</b>
+        <span class="mono">${L.contours} contours · ${L.nodes} nodes</span>
+        <button class="link" data-copy="${L.css}">copy hex</button>
+      </div>`).join('');
+
+    $('#report').hidden = false;
+    say(`Done in ${ms} ms.`,'good');
+
+    /* PNG export */
+    const blob = new Blob([svg], {type:'image/svg+xml'});
+    const url  = URL.createObjectURL(blob);
+    const im   = new Image();
+    im.onload = ()=>{
+      const c = document.createElement('canvas');
+      const scale = 2;
+      c.width = res.w*scale/4; c.height = res.h*scale/4;
+      const cx = c.getContext('2d');
+      cx.fillStyle='#ffffff'; cx.fillRect(0,0,c.width,c.height);
+      cx.drawImage(im,0,0,c.width,c.height);
+      lastPng = c.toDataURL('image/png');
+      URL.revokeObjectURL(url);
+    };
+    im.src = url;
+  }
+
+  /* ---- downloads ---- */
+  $('#dlSvg').addEventListener('click', ()=>{
+    if(!lastSvg) return say('Nothing to download yet.','bad');
+    dl(lastSvg,'image/svg+xml','xprst-trace.svg');
+  });
+  $('#dlPng').addEventListener('click', ()=>{
+    if(!lastPng) return say('Nothing to download yet.','bad');
+    const a=document.createElement('a'); a.href=lastPng; a.download='xprst-trace.png'; a.click();
+  });
+  function dl(text,type,name){
+    const b=new Blob([text],{type});
+    const u=URL.createObjectURL(b);
+    const a=document.createElement('a'); a.href=u; a.download=name; a.click();
+    setTimeout(()=>URL.revokeObjectURL(u),1000);
+  }
+
+  /* ---- copy hex ---- */
+  document.addEventListener('click', e=>{
+    const b = e.target.closest('[data-copy]'); if(!b) return;
+    navigator.clipboard?.writeText(b.dataset.copy);
+    const t=b.textContent; b.textContent='copied';
+    setTimeout(()=>b.textContent=t,900);
+  });
+
+  function say(msg,kind){
+    C.status.textContent = msg;
+    C.status.className = 'status' + (kind?(' '+kind):'');
+  }
+  function fmtBytes(b){
+    if(b<1024) return b+' B';
+    if(b<1048576) return (b/1024).toFixed(0)+' KB';
+    return (b/1048576).toFixed(1)+' MB';
+  }
+})();
+</script>
+</body>
+</html>
