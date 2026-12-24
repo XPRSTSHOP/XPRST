@@ -42,6 +42,10 @@
 
 ---
 
+**Shop tool:** [xprstshop.github.io/XPRST/trace.html](…)
+
+---
+
 ## The Story
 
 XPRST is a one-person custom print shop. Not a store with a catalog — a **service**.
