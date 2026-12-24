@@ -209,7 +209,7 @@ Nothing on the site is a template. Yours would be new.
 
 | Channel | Handle |
 |---------|--------|
-| 📸 Instagram | [@xprstshop](https://instagram.com/xprstshop) |
+| 📸 Instagram | [@xprstshop](https://instagram.com/xprst_shop) |
 | 👤 Facebook | [facebook.com/xprste](https://www.facebook.com/xprste) |
 | ✉️ Email | [xprstshop@gmail.com](mailto:xprstshop@gmail.com) |
 | 🌐 Live site & gallery | [xprstshop.github.io/XPRST](https://xprstshop.github.io/XPRST/) |
@@ -285,5 +285,5 @@ Ampersands, em-dashes, and middots get stripped, and each remaining space become
 </p>
 
 <p align="center">
-  <a href="https://instagram.com/xprstshop"><img src="https://img.shields.io/badge/DM%20me%20your%20idea-C8FF00?style=for-the-badge&labelColor=1A1A1A" alt="DM me your idea"/></a>
+  <a href="https://instagram.com/xprst_shop"><img src="https://img.shields.io/badge/DM%20me%20your%20idea-C8FF00?style=for-the-badge&labelColor=1A1A1A" alt="DM me your idea"/></a>
 </p>
