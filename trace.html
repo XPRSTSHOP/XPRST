@@ -1,423 +1,389 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XPRST Trace — Raster to Cut-Ready SVG</title>
-<meta name="description" content="Turn customer photos and logos into clean, low-node SVG cut files for vinyl. Free, in-browser, no upload to a server.">
-<link rel="icon" href="assets/brand/favicon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="trace.css">
-</head>
-<body>
+/* ══════════════════════════════════════════════════════════════
+   XPRST TRACE ENGINE  — v2 (contour assembler fixed)
 
-<div class="grain"></div>
+   FIXES vs v1:
+   1. contours() — v1 emitted only horizontal run edges, so shape
+      corners were dead ends and NO loops ever formed ("Nothing
+      traced" on every image). v2 emits all 4 boundary edges per
+      pixel and walks them with turn preference.
+   2. maskFromLum() — dark pixels are now the art by default
+      (was: light pixels, which traced the background).
+   3. Otsu boundary — pixels exactly at the threshold are included.
+   4. Speck filter uses bounding-box area (robust to diagonal
+      merges; better at killing noise specks).
 
-<header class="nav">
-  <div class="nav-in">
-    <a href="./" class="brand"><span class="brand-text">XP<span class="x">R</span>ST</span><span class="brand-sub">/ trace</span></a>
-    <div class="nav-links">
-      <a href="./">Site</a>
-      <a href="./#work">Work</a>
-      <a href="./order.html">Order</a>
-    </div>
-  </div>
-</header>
+   No dependencies. No WASM. No build step.
+   ══════════════════════════════════════════════════════════════ */
 
-<main>
+const TRACE = (function(){
 
-<section class="head">
-  <p class="kicker">Shop tool · internal</p>
-  <h1>Photo in.<br><span class="hl">Cut file out.</span></h1>
-  <p class="lede">Drop a customer's image. Get back a cleaned, low-node SVG with separated color layers — ready to import into Illustrator or Affinity and send straight to the cutter.</p>
-  <p class="fine">Runs entirely in your browser. Nothing is uploaded anywhere. Your customer's design stays on your machine.</p>
-</section>
+  /* ─────────────── image prep ─────────────── */
 
-<!-- ═══════ DROP ZONE ═══════ -->
-<section class="panel" id="dropPanel">
-  <div class="drop" id="drop">
-    <input type="file" id="file" accept="image/*" hidden>
-    <div class="drop-inner">
-      <p class="drop-big">Drop an image here</p>
-      <p class="drop-small">or click to browse · JPEG, PNG, WEBP · phone photos welcome</p>
-    </div>
-  </div>
-  <div class="samples">
-    <span>No file handy?</span>
-    <button class="chip" data-sample="text">Try a text sample</button>
-    <button class="chip" data-sample="logo">Try a logo sample</button>
-  </div>
-</section>
+  function toImageData(img, maxDim){
+    const sw = img.naturalWidth, sh = img.naturalHeight;
+    const scale = Math.min(1, maxDim / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale));
+    const h = Math.max(1, Math.round(sh * scale));
 
-<!-- ═══════ WORKBENCH ═══════ -->
-<section class="bench" id="bench" hidden>
-
-  <div class="cols">
-
-    <!-- CONTROLS -->
-    <aside class="controls">
-
-      <div class="ctrl-group">
-        <h4>Source</h4>
-        <div class="stat-row"><span>File</span><b id="sName">—</b></div>
-        <div class="stat-row"><span>Pixels</span><b id="sDims">—</b></div>
-        <button class="btn btn-ghost btn-sm" id="reset">Load another image</button>
-      </div>
-
-      <div class="ctrl-group">
-        <h4>Mode</h4>
-        <div class="seg" id="modeSeg">
-          <button class="on" data-v="mono">Mono</button>
-          <button data-v="color">Color layers</button>
-          <button data-v="auto">Auto</button>
-        </div>
-        <p class="hint">Mono = one cut color. Color = one layer per color, for multi-color vinyl.</p>
-      </div>
-
-      <div class="ctrl-group">
-        <label for="threshold">Threshold <b id="thresholdV">auto</b></label>
-        <input type="range" id="threshold" min="0" max="255" value="128">
-        <button class="link" id="autoThresh">Detect automatically</button>
-        <p class="hint">Too low = thin lines vanish. Too high = speckle appears. Auto uses Otsu's method.</p>
-      </div>
-
-      <div class="ctrl-group">
-        <label for="detail">Detail <b id="detailV">1200px</b></label>
-        <input type="range" id="detail" min="400" max="2400" step="100" value="1200">
-        <p class="hint">Tracing resolution. Higher = more nodes. Paths scale infinitely, so 1200px is usually plenty for a 12&quot; cut.</p>
-      </div>
-
-      <div class="ctrl-group">
-        <label for="smooth">Smooth <b id="smoothV">1.5</b></label>
-        <input type="range" id="smooth" min="0" max="6" step="0.1" value="1.5">
-        <p class="hint">Node reduction. <b>Raise this first when the file has too many nodes.</b> Higher = cleaner curves, fewer cut points.</p>
-      </div>
-
-      <div class="ctrl-group">
-        <label for="minarea">Kill specks under <b id="minareaV">40</b> px²</label>
-        <input type="range" id="minarea" min="0" max="500" step="10" value="40">
-        <p class="hint">Removes dust, JPEG artifacts, and pinholes. Zero disables it.</p>
-      </div>
-
-      <div class="ctrl-group" id="colorGroup" hidden>
-        <label for="colors">Colors to separate <b id="colorsV">4</b></label>
-        <input type="range" id="colors" min="2" max="8" value="4">
-        <p class="hint">Each becomes a named cut layer. Fewer = cleaner. Photo images need more.</p>
-      </div>
-
-      <div class="ctrl-group">
-        <h4>Cut size</h4>
-        <div class="row2">
-          <label>Width (in)<input type="number" id="cutW" value="10" min="1" max="48" step="0.5"></label>
-          <label>Height (in)<input type="number" id="cutH" value="10" min="1" max="48" step="0.5"></label>
-        </div>
-        <label class="chk"><input type="checkbox" id="lockRatio" checked> Lock aspect ratio</label>
-        <label class="chk"><input type="checkbox" id="invertOutput"> Invert (cut the background instead)</label>
-      </div>
-
-      <button class="btn btn-accent btn-block" id="trace">Trace it</button>
-      <p class="status" id="status"></p>
-    </aside>
-
-    <!-- CANVAS -->
-    <div class="stage">
-      <div class="pane">
-        <div class="pane-head">
-          <h3>Original</h3>
-          <span class="tag" id="origTag">—</span>
-        </div>
-        <div class="canvas-wrap"><img id="origImg" alt="Original image"></div>
-      </div>
-
-      <div class="pane">
-        <div class="pane-head">
-          <h3>Traced</h3>
-          <div class="pane-actions">
-            <button class="chip" id="dlSvg">Download SVG</button>
-            <button class="chip" id="dlPng">Download PNG</button>
-          </div>
-        </div>
-        <div class="canvas-wrap checker" id="outWrap">
-          <div class="empty">Trace something and it shows up here</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- REPORT -->
-  <div class="report" id="report" hidden>
-    <h3>Cut report</h3>
-    <div class="rep-grid" id="repGrid"></div>
-    <div class="warnings" id="warnings"></div>
-    <div class="layers" id="layerList"></div>
-  </div>
-
-</section>
-
-<section class="notes">
-  <h2>What this is good at</h2>
-  <div class="note-grid">
-    <div class="note">
-      <h4>✅ Logos &amp; wordmarks</h4>
-      <p>The bread and butter. High contrast, clean edges. Gets you a cut file in under a minute.</p>
-    </div>
-    <div class="note">
-      <h4>✅ Text &amp; typography</h4>
-      <p>Any screenshot of a font, a phrase, a poster. Trace, smooth, cut.</p>
-    </div>
-    <div class="note">
-      <h4>✅ Line art &amp; illustrations</h4>
-      <p>Flat-color drawings, stickers, icons. Color mode separates layers automatically.</p>
-    </div>
-    <div class="note note-warn">
-      <h4>⚠️ Photorealistic photos</h4>
-      <p>This is a <b>path tracer, not a photo engine.</b> Portraits and gradients turn to mush. Use mail-order DTF for those, or vectorize by hand.</p>
-    </div>
-  </div>
-  <p class="notes-foot">Handy workflow: trace here → open the SVG in Illustrator or Affinity → nudge anchor points → save as your cutter's native format.</p>
-</section>
-
-</main>
-
-<footer>
-  <p><span class="brand-text">XP<span class="x">R</span>ST</span> · <a href="./">back to site</a> · <a href="./order.html">start an order</a></p>
-</footer>
-
-<script src="tracer.js"></script>
-<script>
-/* ══════════════════════════════════════════════════
-   UI WIRING
-   ══════════════════════════════════════════════════ */
-(function(){
-  const $ = s => document.querySelector(s);
-  let imgEl = null, lastSvg = '', lastPng = '';
-
-  /* ---- controls ---- */
-  const C = {
-    file:$('#file'), drop:$('#drop'), bench:$('#bench'),
-    threshold:$('#threshold'), detail:$('#detail'), smooth:$('#smooth'),
-    minarea:$('#minarea'), colors:$('#colors'), cutW:$('#cutW'), cutH:$('#cutH'),
-    lockRatio:$('#lockRatio'), invertOutput:$('#invertOutput'),
-    modeSeg:$('#modeSeg'), status:$('#status')
-  };
-  let mode = 'mono';
-
-  function bindRange(el, out, fmt){
-    el.addEventListener('input',()=>{ out.textContent = fmt ? fmt(el.value) : el.value; });
-  }
-  bindRange(C.threshold, $('#thresholdV'));
-  bindRange(C.detail,    $('#detailV'), v=>v+'px');
-  bindRange(C.smooth,    $('#smoothV'));
-  bindRange(C.minarea,   $('#minareaV'), v=>v+' px²');
-  bindRange(C.colors,    $('#colorsV'));
-
-  C.modeSeg.addEventListener('click', e=>{
-    const b = e.target.closest('button'); if(!b) return;
-    [...C.modeSeg.children].forEach(x=>x.classList.remove('on'));
-    b.classList.add('on');
-    mode = b.dataset.v;
-    $('#colorGroup').hidden = (mode === 'mono');
-  });
-
-  /* ---- aspect lock ---- */
-  let naturalRatio = 1;
-  C.cutW.addEventListener('input',()=>{
-    if(C.lockRatio.checked) C.cutH.value = (C.cutW.value / naturalRatio).toFixed(1);
-  });
-
-  /* ---- file loading ---- */
-  C.drop.addEventListener('click', ()=>C.file.click());
-  ['dragenter','dragover'].forEach(ev=>C.drop.addEventListener(ev,e=>{
-    e.preventDefault(); C.drop.classList.add('over');
-  }));
-  ['dragleave','drop'].forEach(ev=>C.drop.addEventListener(ev,e=>{
-    e.preventDefault(); C.drop.classList.remove('over');
-  }));
-  C.drop.addEventListener('drop', e=>{
-    const f = e.dataTransfer.files[0];
-    if(f) load(f);
-  });
-  C.file.addEventListener('change', e=>{ if(e.target.files[0]) load(e.target.files[0]); });
-  $('#reset').addEventListener('click', ()=>{
-    C.file.value=''; imgEl=null; C.bench.hidden=true;
-    $('#dropPanel').hidden=false; $('#report').hidden=true;
-  });
-
-  function load(file){
-    if(!file.type.startsWith('image/')) return say('Not an image file.','bad');
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = ()=>{
-      imgEl = img;
-      naturalRatio = img.naturalWidth / img.naturalHeight;
-      $('#origImg').src = url;
-      $('#sName').textContent = file.name.length>26 ? file.name.slice(0,23)+'…' : file.name;
-      $('#sDims').textContent = img.naturalWidth+' × '+img.naturalHeight;
-      $('#origTag').textContent = fmtBytes(file.size);
-      $('#cutH').value = C.cutW.value / naturalRatio;
-      $('#dropPanel').hidden = true;
-      C.bench.hidden = false;
-      $('#outWrap').innerHTML = '<div class="empty">Trace something and it shows up here</div>';
-      $('#report').hidden = true;
-      lastSvg = lastPng = '';
-      say('Loaded. Hit Trace it.');
-    };
-    img.onerror = ()=>say('Could not read that image.','bad');
-    img.src = url;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const cx = c.getContext('2d', { willReadFrequently:true });
+    cx.imageSmoothingEnabled = true;
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(img, 0, 0, w, h);
+    return cx.getImageData(0, 0, w, h);
   }
 
-  /* ---- sample generators (canvas → dataURL) ---- */
-  document.querySelectorAll('[data-sample]').forEach(b=>{
-    b.addEventListener('click',()=>{
-      const c = document.createElement('canvas');
-      c.width = 1400; c.height = 900;
-      const x = c.getContext('2d');
-      x.fillStyle = '#ffffff'; x.fillRect(0,0,c.width,c.height);
-      if(b.dataset.sample === 'text'){
-        x.fillStyle = '#111111';
-        x.textAlign='center'; x.textBaseline='middle';
-        x.font = '800 190px Inter, sans-serif';
-        x.fillText('WEAR IT', c.width/2, c.height/2 - 90);
-        x.font = '800 120px Inter, sans-serif';
-        x.fillText('LOUD', c.width/2, c.height/2 + 90);
-      } else {
-        x.strokeStyle='#111111'; x.lineWidth=26; x.lineJoin='round';
-        x.beginPath();
-        const cx=c.width/2, cy=c.height/2, r=230;
-        for(let i=0;i<6;i++){
-          const a = -Math.PI/2 + i*Math.PI/3;
-          const px = cx + Math.cos(a)*r, py = cy + Math.sin(a)*r;
-          i ? x.lineTo(px,py) : x.moveTo(px,py);
+  function luminance(d){
+    const out = new Float32Array(d.length >> 2);
+    for(let i=0, p=0; p<d.length; i+=4, p++){
+      const a = d[i+3] / 255;
+      out[p] = (0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2]) * a + 255*(1-a);
+    }
+    return out;
+  }
+
+  /* Otsu's method — threshold that best separates image into
+     two classes. Returns boundary t: dark class is [0..t]. */
+  function otsu(lum){
+    const hist = new Uint32Array(256);
+    for(let i=0;i<lum.length;i++) hist[Math.max(0,Math.min(255,Math.round(lum[i])))]++;
+    const total = lum.length;
+    let sum = 0;
+    for(let i=0;i<256;i++) sum += i*hist[i];
+
+    let sumB=0, wB=0, best=0, bestT=128;
+    for(let t=0;t<256;t++){
+      wB += hist[t];
+      if(!wB) continue;
+      const wF = total - wB;
+      if(!wF) break;
+      sumB += t*hist[t];
+      const mB = sumB/wB, mF = (sum - sumB)/wF;
+      const between = wB*wF*(mB-mF)*(mB-mF);
+      if(between > best){ best = between; bestT = t; }
+    }
+    return bestT;
+  }
+
+  /* FIX: dark = art by default (ink on paper, logo on white).
+     "<=" so pixels exactly at the Otsu boundary are included. */
+  function maskFromLum(lum, t, invert){
+    const m = new Uint8Array(lum.length);
+    for(let i=0;i<lum.length;i++){
+      const on = invert ? lum[i] >= t : lum[i] <= t;
+      m[i] = on ? 1 : 0;
+    }
+    return m;
+  }
+
+  /* ─────────────── palette quantize (color mode) ─────────────── */
+
+  function palette(data, k){
+    const buckets = new Map();
+    for(let i=0;i<data.length;i+=4){
+      if(data[i+3] < 128) continue;
+      const key = ((data[i]>>4)<<8) | ((data[i+1]>>4)<<4) | (data[i+2]>>4);
+      let b = buckets.get(key);
+      if(!b){ b = {s:[0,0,0], n:0}; buckets.set(key,b); }
+      b.s[0]+=data[i]; b.s[1]+=data[i+1]; b.s[2]+=data[i+2]; b.n++;
+    }
+    const top = [...buckets.entries()]
+      .sort((a,b)=>b[1].n - a[1].n)
+      .slice(0, Math.max(1,k))
+      .map(([,b])=>({
+        rgb: [
+          Math.round(b.s[0]/b.n),
+          Math.round(b.s[1]/b.n),
+          Math.round(b.s[2]/b.n)
+        ],
+        n: b.n
+      }));
+    return top;
+  }
+
+  const hex = rgb => '#' + rgb.map(v=>
+    Math.max(0,Math.min(255,v|0)).toString(16).padStart(2,'0')).join('').toUpperCase();
+
+  function dist2(a,b){
+    const dr=a[0]-b[0], dg=a[1]-b[1], db=a[2]-b[2];
+    return dr*dr + dg*dg + db*db;
+  }
+
+  /* ─────────────── contour extraction (FIXED) ───────────────
+     For every ON pixel, emit each of its 4 sides ONLY if the
+     neighboring pixel is OFF — i.e. only edges that are truly on
+     the shape's boundary. Then chain edges vertex-to-vertex.
+
+     At ordinary corners every vertex has exactly 2 edges, so the
+     walk is unambiguous. At rare diagonal-touch points (4 edges
+     meet), a turn preference keeps loops separate instead of
+     weaving through.
+
+     Holes need no special handling: SVG fill-rule="evenodd"
+     punches them automatically.
+  ─────────────────────────────────────────────────────────── */
+
+  function contours(mask, w, h){
+    const ex = [];   // flat: [x1,y1,x2,y2, ...]
+    const on = (x,y)=> (x>=0 && y>=0 && x<w && y<h) && mask[y*w+x]===1;
+
+    for(let y=0; y<h; y++){
+      const row = y*w;
+      for(let x=0; x<w; x++){
+        if(!mask[row+x]) continue;
+        if(!on(x,y-1)) ex.push(x,   y,     x+1, y);      // top edge
+        if(!on(x,y+1)) ex.push(x,   y+1,   x+1, y+1);    // bottom edge
+        if(!on(x-1,y)) ex.push(x,   y,     x,   y+1);    // left edge
+        if(!on(x+1,y)) ex.push(x+1, y,     x+1, y+1);    // right edge
+      }
+    }
+
+    const n = ex.length >> 2;
+    const adj = new Map();
+    const key = (x,y)=> x*100003 + y;   // unique int key (w,h << 100003)
+    for(let i=0;i<n;i++){
+      const k1 = key(ex[i*4],   ex[i*4+1]);
+      const k2 = key(ex[i*4+2], ex[i*4+3]);
+      let a = adj.get(k1); if(!a){ a=[]; adj.set(k1,a); } a.push(i);
+      let b = adj.get(k2); if(!b){ b=[]; adj.set(k2,b); } b.push(i);
+    }
+
+    const used = new Uint8Array(n);
+    const loops = [];
+
+    for(let i=0;i<n;i++){
+      if(used[i]) continue;
+      used[i] = 1;
+
+      const ax=ex[i*4], ay=ex[i*4+1], bx=ex[i*4+2], by=ex[i*4+3];
+      const pts = [[ax,ay],[bx,by]];
+      const startKey = key(ax,ay);
+      let cx=bx, cy=by;
+      let dx=Math.sign(bx-ax), dy=Math.sign(by-ay);   // incoming direction
+      let guard = 0;
+
+      while(guard++ < 2000000){
+        const k = key(cx,cy);
+        const list = adj.get(k);
+        if(!list) break;
+
+        // rank candidate edges: straight > right turn > left turn > U-turn.
+        // Only matters at 4-way diagonal touches; elsewhere there's one choice.
+        const rankOf = j=>{
+          const o = j*4;
+          const isA = key(ex[o],ex[o+1]) === k;
+          const nx = isA ? ex[o+2] : ex[o];
+          const ny = isA ? ex[o+3] : ex[o+1];
+          const vx = Math.sign(nx-cx), vy = Math.sign(ny-cy);
+          if(vx===dx  && vy===dy ) return 0;   // straight
+          if(vx===-dy && vy===dx ) return 1;   // turn right
+          if(vx===dy  && vy===-dx) return 2;   // turn left
+          return 3;                            // U-turn
+        };
+        let pick=-1, best=4;
+        for(let j=0;j<list.length;j++){
+          if(used[list[j]]) continue;
+          const r = rankOf(list[j]);
+          if(r < best){ best = r; pick = list[j]; }
         }
-        x.closePath(); x.stroke();
-        x.fillStyle='#111111';
-        x.beginPath(); x.arc(cx,cy,64,0,Math.PI*2); x.fill();
-      }
-      c.toBlob(bl=>load(new File([bl],'sample-'+b.dataset.sample+'.png',{type:'image/png'})),'image/png');
-    });
-  });
+        if(pick < 0) break;
 
-  /* ---- trace ---- */
-  $('#trace').addEventListener('click', run);
-
-  function run(){
-    if(!imgEl) return say('Load an image first.','bad');
-    $('#trace').disabled = true;
-    say('Tracing…');
-    // let the browser paint before blocking
-    setTimeout(()=>{
-      try{
-        const t0 = performance.now();
-        const res = TRACE.trace(imgEl, {
-          mode,
-          threshold: parseInt(C.threshold.value,10),
-          autoThreshold: C.threshold.value === '128',
-          detail: parseInt(C.detail.value,10),
-          smooth: parseFloat(C.smooth.value),
-          minArea: parseInt(C.minarea.value,10),
-          colors: parseInt(C.colors.value,10),
-          invert: C.invertOutput.checked
-        });
-        const ms = Math.round(performance.now()-t0);
-        lastSvg = TRACE.toSVG(res, {
-          widthIn: parseFloat(C.cutW.value)||10,
-          heightIn: parseFloat(C.cutH.value)||10
-        });
-        render(res, lastSvg, ms);
-      }catch(err){
-        console.error(err);
-        say('Trace failed: '+(err.message||err),'bad');
-      }finally{
-        $('#trace').disabled = false;
+        used[pick] = 1;
+        const o = pick*4;
+        const isA = key(ex[o],ex[o+1]) === k;
+        const nx = isA ? ex[o+2] : ex[o];
+        const ny = isA ? ex[o+3] : ex[o+1];
+        dx = Math.sign(nx-cx); dy = Math.sign(ny-cy);
+        cx = nx; cy = ny;
+        pts.push([cx,cy]);
+        if(key(cx,cy) === startKey) break;
       }
-    }, 30);
+      if(pts.length > 3) loops.push(pts);
+    }
+    return loops;
   }
 
-  function render(res, svg, ms){
-    $('#outWrap').innerHTML = svg.replace(/<svg /,'<svg style="width:100%;height:auto;display:block" ');
-    $('#repGrid').innerHTML = [
-      ['Time', ms+' ms'],
-      ['Layers', res.layers.length],
-      ['Contours', res.stats.contours],
-      ['Nodes', res.stats.nodes.toLocaleString()],
-      ['Nodes / contour', res.stats.contours ? Math.round(res.stats.nodes/res.stats.contours) : 0],
-      ['Cut size', (parseFloat(C.cutW.value)||10)+'" × '+(parseFloat(C.cutH.value)||10)+'"']
-    ].map(([k,v])=>`<div class="stat-row"><span>${k}</span><b>${v}</b></div>`).join('');
+  /* ─────────────── Douglas-Peucker simplification ─────────────── */
 
-    const w = [];
-    if(res.stats.nodes > 4000) w.push({t:'high', m:`${res.stats.nodes.toLocaleString()} nodes is a lot for a cutter and for weeding. <b>Raise Smooth</b> or lower Detail.`});
-    if(res.stats.nodes > 12000) w.push({t:'bad', m:'Over 12k nodes. Most cutters will crawl. Raise Smooth to 3–4 and re-trace.'});
-    if(res.stats.contours === 0) w.push({t:'bad', m:'Nothing traced. Adjust Threshold, or switch to Color mode.'});
-    if(res.stats.dropped > 0) w.push({t:'ok', m:`Removed ${res.stats.dropped} speck contour${res.stats.dropped>1?'s':''} below ${res.stats.minArea} px².`});
-    if(res.paletteUsed > 1 && res.stats.nodes/res.stats.contours < 4) w.push({t:'ok', m:'Low node density — clean paths, good to cut.'});
-    if(imgEl && (imgEl.naturalWidth/imgEl.naturalHeight) && res.isPhotoish) w.push({t:'bad', m:'This looks like a photograph. Path tracing is the wrong tool — use a mail-order DTF transfer, or vectorize by hand in Illustrator.'});
+  function simplify(pts, eps){
+    if(pts.length < 3 || eps <= 0) return pts;
 
-    $('#warnings').innerHTML = w.map(x=>`<p class="warn ${x.t}">${x.m}</p>`).join('');
+    // drop duplicate closing point
+    const a0 = pts[0], a1 = pts[pts.length-1];
+    if(a0[0]===a1[0] && a0[1]===a1[1]) pts = pts.slice(0,-1);
+    if(pts.length < 3) return pts;
 
-    $('#layerList').innerHTML = res.layers.map((L,i)=>`
-      <div class="layer-row">
-        <span class="swatch" style="background:${L.css}"></span>
-        <b>${L.name}</b>
-        <span class="mono">${L.contours} contours · ${L.nodes} nodes</span>
-        <button class="link" data-copy="${L.css}">copy hex</button>
-      </div>`).join('');
+    const keep = new Uint8Array(pts.length);
+    keep[0] = keep[pts.length-1] = 1;
+    const stack = [[0, pts.length-1]];
 
-    $('#report').hidden = false;
-    say(`Done in ${ms} ms.`,'good');
+    while(stack.length){
+      const [a,b] = stack.pop();
+      if(b <= a+1) continue;
+      const A = pts[a], B = pts[b];
+      const dx = B[0]-A[0], dy = B[1]-A[1];
+      const len = Math.hypot(dx,dy) || 1;
+      let maxD = -1, idx = -1;
+      for(let i=a+1;i<b;i++){
+        const d = Math.abs((pts[i][0]-A[0])*dy - (pts[i][1]-A[1])*dx) / len;
+        if(d > maxD){ maxD = d; idx = i; }
+      }
+      if(maxD > eps){
+        keep[idx] = 1;
+        stack.push([a,idx],[idx,b]);
+      }
+    }
+    const out = [];
+    for(let i=0;i<pts.length;i++) if(keep[i]) out.push(pts[i]);
+    return out.length >= 3 ? out : pts;
+  }
 
-    /* PNG export */
-    const blob = new Blob([svg], {type:'image/svg+xml'});
-    const url  = URL.createObjectURL(blob);
-    const im   = new Image();
-    im.onload = ()=>{
-      const c = document.createElement('canvas');
-      const scale = 2;
-      c.width = res.w*scale/4; c.height = res.h*scale/4;
-      const cx = c.getContext('2d');
-      cx.fillStyle='#ffffff'; cx.fillRect(0,0,c.width,c.height);
-      cx.drawImage(im,0,0,c.width,c.height);
-      lastPng = c.toDataURL('image/png');
-      URL.revokeObjectURL(url);
+  /* FIX: bounding-box area, not signed shoelace. Robust for every
+     loop shape, and the point of this filter is killing noise
+     specks — bbox does that just as well. */
+  function bboxArea(pts){
+    let x0=Infinity, y0=Infinity, x1=-Infinity, y1=-Infinity;
+    for(const p of pts){
+      if(p[0]<x0) x0=p[0];
+      if(p[0]>x1) x1=p[0];
+      if(p[1]<y0) y0=p[1];
+      if(p[1]>y1) y1=p[1];
+    }
+    return (x1-x0)*(y1-y0);
+  }
+
+  function toPathData(pts){
+    let d = 'M' + pts[0][0] + ' ' + pts[0][1];
+    for(let i=1;i<pts.length;i++) d += 'L' + pts[i][0] + ' ' + pts[i][1];
+    return d + 'Z';
+  }
+
+  /* ─────────────── photograph detector ─────────────── */
+  function looksPhotoish(data){
+    let seen = 0;
+    const s = new Set();
+    for(let i=0;i<data.length;i+=64){
+      if(data[i+3] < 128) continue;
+      s.add(((data[i]>>5)<<10)|((data[i+1]>>5)<<5)|(data[i+2]>>5));
+      if(++seen > 4000) break;
+    }
+    return s.size > 220;
+  }
+
+  /* ─────────────── MAIN ─────────────── */
+
+  function trace(img, opts){
+    const o = Object.assign({
+      mode:'mono', threshold:128, autoThreshold:true,
+      detail:1200, smooth:1.5, minArea:40, colors:4, invert:false
+    }, opts||{});
+
+    const id  = toImageData(img, o.detail);
+    const w = id.width, h = id.height, data = id.data;
+    const isPhotoish = looksPhotoish(data);
+
+    let mode = o.mode;
+    if(mode === 'auto'){
+      const pal = palette(data, 8);
+      mode = (pal.length > 1 && dist2(pal[0].rgb, pal[1].rgb) > 2500) ? 'color' : 'mono';
+    }
+
+    const layers = [];
+    let totalContours = 0, totalNodes = 0, totalDropped = 0;
+
+    function buildLayer(name, css, mask){
+      let loops = contours(mask, w, h);
+      let nodes = 0, dropped = 0;
+
+      loops = loops.map(lp => simplify(lp, o.smooth))
+                    .filter(lp => {
+                      const a = bboxArea(lp);
+                      if(o.minArea > 0 && a < o.minArea){ dropped++; return false; }
+                      return true;
+                    });
+
+      const paths = loops.map(lp => {
+        nodes += lp.length;
+        return toPathData(lp);
+      });
+
+      if(paths.length){
+        layers.push({
+          name, css, paths,
+          contours: paths.length,
+          nodes
+        });
+        totalContours += paths.length;
+        totalNodes    += nodes;
+        totalDropped  += dropped;
+      }
+      return dropped;
+    }
+
+    if(mode === 'mono'){
+      const lum = luminance(data);
+      const t = o.autoThreshold ? otsu(lum) : o.threshold;
+      const mask = maskFromLum(lum, t, o.invert);
+      // default (dark art) → black placeholder fill; inverted → white
+      buildLayer('cut', o.invert ? '#FFFFFF' : '#000000', mask);
+    } else {
+      const pal = palette(data, o.colors);
+      const masks = pal.map(()=>new Uint8Array(w*h));
+      for(let i=0, p=0; i<data.length; i+=4, p++){
+        if(data[i+3] < 128){ continue; }
+        const px = [data[i], data[i+1], data[i+2]];
+        let best = 0, bd = Infinity;
+        for(let c=0;c<pal.length;c++){
+          const d = dist2(px, pal[c].rgb);
+          if(d < bd){ bd = d; best = c; }
+        }
+        masks[best][p] = 1;
+      }
+      // sort by pixel count, descending — biggest color first
+      const order = pal.map((c,i)=>({c,i}))
+                       .sort((a,b)=>b.c.n - a.c.n);
+      order.forEach(({c,i}, rank)=>{
+        buildLayer('layer-'+(rank+1)+'-'+hex(c.rgb).slice(1), hex(c.rgb), masks[i]);
+      });
+    }
+
+    return {
+      w, h, layers, isPhotoish,
+      paletteUsed: layers.length,
+      stats:{
+        contours: totalContours,
+        nodes: totalNodes,
+        dropped: totalDropped,
+        minArea: o.minArea
+      }
     };
-    im.src = url;
   }
 
-  /* ---- downloads ---- */
-  $('#dlSvg').addEventListener('click', ()=>{
-    if(!lastSvg) return say('Nothing to download yet.','bad');
-    dl(lastSvg,'image/svg+xml','xprst-trace.svg');
-  });
-  $('#dlPng').addEventListener('click', ()=>{
-    if(!lastPng) return say('Nothing to download yet.','bad');
-    const a=document.createElement('a'); a.href=lastPng; a.download='xprst-trace.png'; a.click();
-  });
-  function dl(text,type,name){
-    const b=new Blob([text],{type});
-    const u=URL.createObjectURL(b);
-    const a=document.createElement('a'); a.href=u; a.download=name; a.click();
-    setTimeout(()=>URL.revokeObjectURL(u),1000);
+  /* ─────────────── SVG output ─────────────── */
+
+  function toSVG(res, opt){
+    const o = Object.assign({ widthIn:10, heightIn:10 }, opt||{});
+    const L = [];
+
+    L.push(`<?xml version="1.0" encoding="UTF-8"?>`);
+    L.push(`<svg xmlns="http://www.w3.org/2000/svg" version="1.1"`);
+    L.push(`  width="${o.widthIn}in" height="${o.heightIn}in"`);
+    L.push(`  viewBox="0 0 ${res.w} ${res.h}"`);
+    L.push(`  data-generated="XPRST Trace">`);
+    L.push(`  <title>XPRST trace — ${res.w}x${res.h}px, ${res.stats.nodes} nodes</title>`);
+
+    res.layers.forEach(layer=>{
+      L.push(`  <g id="${layer.name.replace(/\s+/g,'-')}" data-color="${layer.css}" fill="${layer.css}" fill-rule="evenodd" stroke="none">`);
+      for(let i=0;i<layer.paths.length;i+=40){
+        L.push(`    <path d="${layer.paths.slice(i,i+40).join('')}"/>`);
+      }
+      L.push(`  </g>`);
+    });
+
+    L.push(`</svg>`);
+    return L.join('\n');
   }
 
-  /* ---- copy hex ---- */
-  document.addEventListener('click', e=>{
-    const b = e.target.closest('[data-copy]'); if(!b) return;
-    navigator.clipboard?.writeText(b.dataset.copy);
-    const t=b.textContent; b.textContent='copied';
-    setTimeout(()=>b.textContent=t,900);
-  });
-
-  function say(msg,kind){
-    C.status.textContent = msg;
-    C.status.className = 'status' + (kind?(' '+kind):'');
-  }
-  function fmtBytes(b){
-    if(b<1024) return b+' B';
-    if(b<1048576) return (b/1024).toFixed(0)+' KB';
-    return (b/1048576).toFixed(1)+' MB';
-  }
+  return { trace, toSVG };
 })();
-</script>
-</body>
-</html>
