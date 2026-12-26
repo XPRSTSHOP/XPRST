@@ -1,12 +1,16 @@
 /* ══════════════════════════════════════════════════════════════
-   XPRST TRACE ENGINE
-   Raster → clean, low-node SVG cut paths.
+   XPRST TRACE ENGINE  — v2 (contour assembler fixed)
 
-   Pipeline:
-     load → downscale → optional desaturate → Otsu/threshold
-       → scanline run extraction → contour assembly
-       → Douglas-Peucker simplification → area filter
-       → (color mode) palette quantize + repeat per color
+   FIXES vs v1:
+   1. contours() — v1 emitted only horizontal run edges, so shape
+      corners were dead ends and NO loops ever formed ("Nothing
+      traced" on every image). v2 emits all 4 boundary edges per
+      pixel and walks them with turn preference.
+   2. maskFromLum() — dark pixels are now the art by default
+      (was: light pixels, which traced the background).
+   3. Otsu boundary — pixels exactly at the threshold are included.
+   4. Speck filter uses bounding-box area (robust to diagonal
+      merges; better at killing noise specks).
 
    No dependencies. No WASM. No build step.
    ══════════════════════════════════════════════════════════════ */
@@ -39,8 +43,8 @@ const TRACE = (function(){
     return out;
   }
 
-  /* Otsu's method — finds the threshold that best separates
-     the image into foreground and background. */
+  /* Otsu's method — threshold that best separates image into
+     two classes. Returns boundary t: dark class is [0..t]. */
   function otsu(lum){
     const hist = new Uint32Array(256);
     for(let i=0;i<lum.length;i++) hist[Math.max(0,Math.min(255,Math.round(lum[i])))]++;
@@ -62,10 +66,12 @@ const TRACE = (function(){
     return bestT;
   }
 
+  /* FIX: dark = art by default (ink on paper, logo on white).
+     "<=" so pixels exactly at the Otsu boundary are included. */
   function maskFromLum(lum, t, invert){
     const m = new Uint8Array(lum.length);
     for(let i=0;i<lum.length;i++){
-      const on = invert ? lum[i] < t : lum[i] >= t;
+      const on = invert ? lum[i] >= t : lum[i] <= t;
       m[i] = on ? 1 : 0;
     }
     return m;
@@ -104,40 +110,43 @@ const TRACE = (function(){
     return dr*dr + dg*dg + db*db;
   }
 
-  /* ─────────────── scanline contour extraction ───────────────
-     For every row, find horizontal runs of "on" pixels.
-     Emit a top edge (left→right) and a bottom edge (right→left).
-     Chain those edges vertex-to-vertex into closed loops.
+  /* ─────────────── contour extraction (FIXED) ───────────────
+     For every ON pixel, emit each of its 4 sides ONLY if the
+     neighboring pixel is OFF — i.e. only edges that are truly on
+     the shape's boundary. Then chain edges vertex-to-vertex.
+
+     At ordinary corners every vertex has exactly 2 edges, so the
+     walk is unambiguous. At rare diagonal-touch points (4 edges
+     meet), a turn preference keeps loops separate instead of
+     weaving through.
 
      Holes need no special handling: SVG fill-rule="evenodd"
      punches them automatically.
   ─────────────────────────────────────────────────────────── */
 
   function contours(mask, w, h){
-    const ex = [];  // flat: [x1,y1,x2,y2, ...]
-    const push = (x1,y1,x2,y2)=>{ ex.push(x1,y1,x2,y2); };
+    const ex = [];   // flat: [x1,y1,x2,y2, ...]
+    const on = (x,y)=> (x>=0 && y>=0 && x<w && y<h) && mask[y*w+x]===1;
 
     for(let y=0; y<h; y++){
-      let x = 0;
       const row = y*w;
-      while(x < w){
-        if(mask[row+x]){
-          const x0 = x;
-          while(x < w && mask[row+x]) x++;
-          push(x0, y, x, y);        // top edge
-          push(x, y+1, x0, y+1);    // bottom edge
-        } else x++;
+      for(let x=0; x<w; x++){
+        if(!mask[row+x]) continue;
+        if(!on(x,y-1)) ex.push(x,   y,     x+1, y);      // top edge
+        if(!on(x,y+1)) ex.push(x,   y+1,   x+1, y+1);    // bottom edge
+        if(!on(x-1,y)) ex.push(x,   y,     x,   y+1);    // left edge
+        if(!on(x+1,y)) ex.push(x+1, y,     x+1, y+1);    // right edge
       }
     }
 
     const n = ex.length >> 2;
     const adj = new Map();
-    const key = (x,y)=> x*100003 + y;   // cheap unique int key
+    const key = (x,y)=> x*100003 + y;   // unique int key (w,h << 100003)
     for(let i=0;i<n;i++){
-      const k1 = key(ex[i*4], ex[i*4+1]);
+      const k1 = key(ex[i*4],   ex[i*4+1]);
       const k2 = key(ex[i*4+2], ex[i*4+3]);
-      (adj.get(k1) || adj.set(k1,[]).get(k1)).push(i);
-      (adj.get(k2) || adj.set(k2,[]).get(k2)).push(i);
+      let a = adj.get(k1); if(!a){ a=[]; adj.set(k1,a); } a.push(i);
+      let b = adj.get(k2); if(!b){ b=[]; adj.set(k2,b); } b.push(i);
     }
 
     const used = new Uint8Array(n);
@@ -147,24 +156,48 @@ const TRACE = (function(){
       if(used[i]) continue;
       used[i] = 1;
 
-      const pts = [[ex[i*4], ex[i*4+1]], [ex[i*4+2], ex[i*4+3]]];
-      const startKey = key(ex[i*4], ex[i*4+1]);
-      let cur = key(ex[i*4+2], ex[i*4+3]);
+      const ax=ex[i*4], ay=ex[i*4+1], bx=ex[i*4+2], by=ex[i*4+3];
+      const pts = [[ax,ay],[bx,by]];
+      const startKey = key(ax,ay);
+      let cx=bx, cy=by;
+      let dx=Math.sign(bx-ax), dy=Math.sign(by-ay);   // incoming direction
       let guard = 0;
 
-      while(guard++ < 400000){
-        const list = adj.get(cur);
+      while(guard++ < 2000000){
+        const k = key(cx,cy);
+        const list = adj.get(k);
         if(!list) break;
-        let nxt = -1;
-        for(let j=0;j<list.length;j++) if(!used[list[j]]){ nxt = list[j]; break; }
-        if(nxt < 0) break;
-        used[nxt] = 1;
-        const o = nxt*4;
-        const k1 = key(ex[o], ex[o+1]);
-        const k2 = key(ex[o+2], ex[o+3]);
-        if(k1 === cur){ pts.push([ex[o+2], ex[o+3]]); cur = k2; }
-        else          { pts.push([ex[o],   ex[o+1]]); cur = k1; }
-        if(cur === startKey) break;
+
+        // rank candidate edges: straight > right turn > left turn > U-turn.
+        // Only matters at 4-way diagonal touches; elsewhere there's one choice.
+        const rankOf = j=>{
+          const o = j*4;
+          const isA = key(ex[o],ex[o+1]) === k;
+          const nx = isA ? ex[o+2] : ex[o];
+          const ny = isA ? ex[o+3] : ex[o+1];
+          const vx = Math.sign(nx-cx), vy = Math.sign(ny-cy);
+          if(vx===dx  && vy===dy ) return 0;   // straight
+          if(vx===-dy && vy===dx ) return 1;   // turn right
+          if(vx===dy  && vy===-dx) return 2;   // turn left
+          return 3;                            // U-turn
+        };
+        let pick=-1, best=4;
+        for(let j=0;j<list.length;j++){
+          if(used[list[j]]) continue;
+          const r = rankOf(list[j]);
+          if(r < best){ best = r; pick = list[j]; }
+        }
+        if(pick < 0) break;
+
+        used[pick] = 1;
+        const o = pick*4;
+        const isA = key(ex[o],ex[o+1]) === k;
+        const nx = isA ? ex[o+2] : ex[o];
+        const ny = isA ? ex[o+3] : ex[o+1];
+        dx = Math.sign(nx-cx); dy = Math.sign(ny-cy);
+        cx = nx; cy = ny;
+        pts.push([cx,cy]);
+        if(key(cx,cy) === startKey) break;
       }
       if(pts.length > 3) loops.push(pts);
     }
@@ -206,12 +239,18 @@ const TRACE = (function(){
     return out.length >= 3 ? out : pts;
   }
 
-  function shoelace(pts){
-    let s = 0;
-    for(let i=0, j=pts.length-1; i<pts.length; j=i++){
-      s += (pts[j][0]+pts[i][0]) * (pts[j][1]-pts[i][1]);
+  /* FIX: bounding-box area, not signed shoelace. Robust for every
+     loop shape, and the point of this filter is killing noise
+     specks — bbox does that just as well. */
+  function bboxArea(pts){
+    let x0=Infinity, y0=Infinity, x1=-Infinity, y1=-Infinity;
+    for(const p of pts){
+      if(p[0]<x0) x0=p[0];
+      if(p[0]>x1) x1=p[0];
+      if(p[1]<y0) y0=p[1];
+      if(p[1]>y1) y1=p[1];
     }
-    return Math.abs(s/2);
+    return (x1-x0)*(y1-y0);
   }
 
   function toPathData(pts){
@@ -220,9 +259,7 @@ const TRACE = (function(){
     return d + 'Z';
   }
 
-  /* ─────────────── photograph detector ───────────────
-     Photos have smooth tonal gradients and huge color counts.
-     Logos/text are mostly flat. Flag the former. */
+  /* ─────────────── photograph detector ─────────────── */
   function looksPhotoish(data){
     let seen = 0;
     const s = new Set();
@@ -261,7 +298,7 @@ const TRACE = (function(){
 
       loops = loops.map(lp => simplify(lp, o.smooth))
                     .filter(lp => {
-                      const a = shoelace(lp);
+                      const a = bboxArea(lp);
                       if(o.minArea > 0 && a < o.minArea){ dropped++; return false; }
                       return true;
                     });
@@ -288,6 +325,7 @@ const TRACE = (function(){
       const lum = luminance(data);
       const t = o.autoThreshold ? otsu(lum) : o.threshold;
       const mask = maskFromLum(lum, t, o.invert);
+      // default (dark art) → black placeholder fill; inverted → white
       buildLayer('cut', o.invert ? '#FFFFFF' : '#000000', mask);
     } else {
       const pal = palette(data, o.colors);
@@ -322,13 +360,10 @@ const TRACE = (function(){
     };
   }
 
-  /* ─────────────── SVG output ───────────────
-     Illustrator and Affinity both import plain SVG 1.1 cleanly.
-     No CSS classes, no transforms — inline fills, named groups. */
+  /* ─────────────── SVG output ─────────────── */
 
   function toSVG(res, opt){
     const o = Object.assign({ widthIn:10, heightIn:10 }, opt||{});
-    const pad = 2;
     const L = [];
 
     L.push(`<?xml version="1.0" encoding="UTF-8"?>`);
@@ -340,7 +375,6 @@ const TRACE = (function(){
 
     res.layers.forEach(layer=>{
       L.push(`  <g id="${layer.name.replace(/\s+/g,'-')}" data-color="${layer.css}" fill="${layer.css}" fill-rule="evenodd" stroke="none">`);
-      // chunk long paths so no single line is enormous
       for(let i=0;i<layer.paths.length;i+=40){
         L.push(`    <path d="${layer.paths.slice(i,i+40).join('')}"/>`);
       }
