@@ -103,7 +103,7 @@ const DESIGNS = [
 
   {
     id: "001",
-    file: "assets/designs/001.jpg",
+    file: "assets/designs/001.jpeg",
     title: "Overthinking Club",
     type: "text",
     garment: "Black tee · front",
@@ -112,7 +112,7 @@ const DESIGNS = [
   },
   {
     id: "002",
-    file: "assets/designs/002.jpg",
+    file: "assets/designs/002.jpeg",
     title: "No Thoughts",
     type: "graphic",
     garment: "White tee · full front",
@@ -121,7 +121,7 @@ const DESIGNS = [
   },
   {
     id: "003",
-    file: "assets/designs/003.jpg",
+    file: "assets/designs/003.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -140,6 +140,133 @@ const DESIGNS = [
   //   story: "One line about how this idea got here.",
   //   featured: false
   // },
+{
+    id: "004",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "005",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "006",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "007",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "008",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "009",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "010",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "011",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "012",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "013",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "014",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "015",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "016",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "017",
+    file: "assets/designs/003.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   
 
 ];
 
