@@ -142,7 +142,7 @@ const DESIGNS = [
   // },
 {
     id: "004",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/004.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -151,7 +151,7 @@ const DESIGNS = [
   },
    {
     id: "005",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/005.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -160,7 +160,7 @@ const DESIGNS = [
   },
    {
     id: "006",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/006.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -169,7 +169,7 @@ const DESIGNS = [
   },
    {
     id: "007",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/007.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -178,7 +178,7 @@ const DESIGNS = [
   },
    {
     id: "008",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/008.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -187,7 +187,7 @@ const DESIGNS = [
   },
    {
     id: "009",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/009.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -196,7 +196,7 @@ const DESIGNS = [
   },
    {
     id: "010",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/010.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -205,7 +205,7 @@ const DESIGNS = [
   },
    {
     id: "011",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/011.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -214,7 +214,7 @@ const DESIGNS = [
   },
    {
     id: "012",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/012.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -223,7 +223,7 @@ const DESIGNS = [
   },
    {
     id: "013",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/013.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -232,7 +232,7 @@ const DESIGNS = [
   },
    {
     id: "014",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/014.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -241,7 +241,7 @@ const DESIGNS = [
   },
    {
     id: "015",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/015.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -250,7 +250,7 @@ const DESIGNS = [
   },
    {
     id: "016",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/016.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
@@ -259,7 +259,43 @@ const DESIGNS = [
   },
    {
     id: "017",
-    file: "assets/designs/003.jpeg",
+    file: "assets/designs/017.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "018",
+    file: "assets/designs/018.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "019",
+    file: "assets/designs/019.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "020",
+    file: "assets/designs/020.jpeg",
+    title: "Loud Quiet",
+    type: "text",
+    garment: "Navy tee · chest",
+    story: "Two words that don't go together, worn by someone who does.",
+    featured: true
+  },
+   {
+    id: "021",
+    file: "assets/designs/021.jpeg",
     title: "Loud Quiet",
     type: "text",
     garment: "Navy tee · chest",
